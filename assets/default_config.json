@@ -1,0 +1,42 @@
+{
+  "title": "区域销售数据看板",
+  "password": "4030",
+  "regions": [
+    {"id": "r_sd", "name": "山东区", "owners": ["卢力"], "color": "#2f7d5f"},
+    {"id": "r_zj", "name": "浙江区", "owners": ["刘滔"], "color": "#2563a8"},
+    {"id": "r_na", "name": "未分配", "owners": [], "color": "#94a3b8"}
+  ],
+  "provinceMap": {"山东省": "r_sd", "浙江省": "r_zj"},
+  "cityMap": {},
+  "customerMap": {},
+  "targets": {
+    "company": 3290,
+    "region": {"r_sd": 2290, "r_zj": 1000},
+    "sales": {},
+    "city": {
+      "济南市": 600, "青岛市": 500, "淄博市": 180, "东营市": 100, "烟台市": 260,
+      "潍坊市": 100, "泰安市": 50, "临沂市": 450, "聊城市": 100, "菏泽市": 100,
+      "德州市": 450, "杭州市": 200, "宁波市": 100, "温州市": 200, "金华市": 180, "台州市": 350
+    }
+  },
+  "fixes": {},
+  "layout": [
+    {"k": "kpi", "w": 12, "v": true, "c": false},
+    {"k": "cityTarget", "w": 6, "v": true, "c": false},
+    {"k": "monthly", "w": 6, "v": true, "c": false},
+    {"k": "cat", "w": 6, "v": true, "c": false},
+    {"k": "series", "w": 6, "v": true, "c": false},
+    {"k": "customer", "w": 6, "v": true, "c": false},
+    {"k": "map", "w": 6, "v": true, "c": false},
+    {"k": "custTable", "w": 12, "v": true, "c": false},
+    {"k": "sales", "w": 6, "v": true, "c": false},
+    {"k": "monthTable", "w": 6, "v": true, "c": false},
+    {"k": "modelTable", "w": 12, "v": true, "c": false},
+    {"k": "basic", "w": 4, "v": true, "c": false},
+    {"k": "func", "w": 4, "v": true, "c": false},
+    {"k": "promo", "w": 4, "v": true, "c": false},
+    {"k": "target", "w": 6, "v": true, "c": true},
+    {"k": "region", "w": 6, "v": true, "c": true},
+    {"k": "health", "w": 12, "v": true, "c": true}
+  ]
+}

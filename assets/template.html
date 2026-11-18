@@ -1,0 +1,1219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>区域销售数据看板</title>
+<style>
+:root{
+  --ink:#1f2937; --sub:#5b6776; --line:#e4e8ef; --bg:#f4f6f9; --card:#fff;
+  --green:#2f9e6e; --red:#d9534f; --orange:#e08a2b; --blue:#2563a8; --grey:#94a3b8;
+}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",Segoe UI,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+.hidden{display:none!important}
+#gate{position:fixed;inset:0;background:#0f172a;display:flex;align-items:center;justify-content:center;z-index:99}
+#gate .box{background:#fff;padding:34px 40px;border-radius:12px;width:320px;text-align:center}
+#gate h1{font-size:17px;margin:0 0 6px}
+#gate p{color:var(--sub);font-size:12px;margin:0 0 18px}
+#gate input{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px;text-align:center}
+#gate button{margin-top:12px;width:100%;padding:9px;border:0;border-radius:8px;background:var(--blue);color:#fff;font-size:14px;cursor:pointer}
+#gate .err{color:var(--red);font-size:12px;height:16px;margin-top:8px}
+.app{padding:0 16px 28px;max-width:1600px;margin:0 auto}
+.topbar{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--line);margin:0 -16px 14px;padding:10px 16px 8px}
+.tb-line{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.tb-title{font-size:16px;font-weight:600;letter-spacing:.5px}
+.tb-sub{color:var(--sub);font-size:12px}
+.tb-actions{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:7px;padding:5px 10px;font-size:12px;cursor:pointer}
+.btn:hover{border-color:#c8d2e0;background:#f8fafc}
+.btn.primary{background:var(--blue);color:#fff;border-color:var(--blue)}
+.filters{display:flex;gap:10px;flex-wrap:wrap;margin-top:9px;align-items:flex-end}
+.f{display:flex;flex-direction:column;gap:3px}
+.f label{font-size:11px;color:var(--sub)}
+.f select,.f input{height:30px;min-width:108px;border:1px solid var(--line);border-radius:7px;padding:0 8px;font-size:12px;background:#fff;color:var(--ink)}
+#board{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;grid-column:span 12;min-width:0}
+.card.dragging{opacity:.55;outline:1px dashed var(--blue)}
+.card-hd{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);cursor:grab;background:#fbfcfd}
+.card-hd .t{font-size:13px;font-weight:600}
+.card-hd .tools{margin-left:auto;display:flex;gap:4px}
+.mini{border:0;background:transparent;color:var(--sub);cursor:pointer;font-size:11px;padding:2px 5px;border-radius:5px}
+.mini:hover{background:#eef2f7;color:var(--ink)}
+.card-bd{padding:10px 12px 12px;position:relative}
+.card.collapsed .card-bd{display:none}
+.chart{width:100%;height:280px}
+.chart.sm{height:220px}
+.kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.kpi{border:1px solid var(--line);border-radius:9px;padding:12px 14px;background:#fcfdfe}
+.kpi .lab{font-size:12px;color:var(--sub)}
+.kpi .val{font-size:26px;font-weight:650;letter-spacing:.5px;margin-top:2px}
+.kpi .sub{font-size:11px;color:var(--sub);margin-top:4px}
+.up{color:var(--green)} .down{color:var(--red)} .warn{color:var(--orange)} .muted{color:var(--grey)}
+table.grid{width:100%;border-collapse:collapse;font-size:12px}
+table.grid th,table.grid td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:right;white-space:nowrap}
+table.grid th{background:#f8fafc;color:var(--sub);font-weight:600;text-align:right;position:sticky;top:0;z-index:1}
+table.grid th:first-child,table.grid td:first-child{text-align:left}
+table.grid tr:hover td{background:#fafbfd}
+.tb-wrap{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.tb-wrap.short{max-height:230px}
+.rate-bar{position:relative;height:6px;border-radius:3px;background:#eef1f6;min-width:60px;overflow:hidden}
+.rate-bar i{position:absolute;left:0;top:0;bottom:0;background:var(--blue)}
+.rate-bar i.ok{background:var(--green)}
+.pill{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;background:#eef2f7;color:var(--sub)}
+.pill.off{background:#fdecea;color:var(--red)}
+.pill.new{background:#fff4e6;color:var(--orange)}
+.tabs{display:flex;gap:6px;margin-bottom:8px}
+.tabs .btn.active{background:#eaf1fa;border-color:#bcd2ea;color:var(--blue)}
+.hint{color:var(--sub);font-size:11px;margin:6px 0 0}
+.modal-mask{position:fixed;inset:0;background:rgba(15,23,42,.42);display:flex;align-items:center;justify-content:center;z-index:60;padding:24px}
+.modal{background:#fff;border-radius:12px;width:min(1080px,96vw);max-height:86vh;overflow:auto;padding:16px 20px}
+.modal h3{margin:0 0 10px;font-size:15px}
+.modal .close{float:right}
+.legend-row{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--sub);margin-top:6px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+.row-inline{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row-inline .f{margin-bottom:6px}
+.form-tb input{width:100%;height:26px;border:1px solid var(--line);border-radius:6px;text-align:right;padding:0 6px;font-size:12px}
+.form-tb input.txt{text-align:left}
+.sec-title{font-size:12px;font-weight:600;margin:12px 0 6px;color:var(--ink)}
+.empty{color:var(--sub);font-size:12px;padding:18px;text-align:center}
+.tip{background:#f8fafc;border:1px dashed var(--line);border-radius:8px;padding:8px 10px;font-size:11px;color:var(--sub);margin-top:8px}
+.detail-panel{padding:10px 12px;background:#fbfcfe}
+@media (max-width:1100px){.card{grid-column:span 12!important}.kpi-grid{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+
+<div id="gate">
+  <div class="box">
+    <h1 id="gateTitle">区域销售数据看板</h1>
+    <p>请输入访问密码</p>
+    <input id="gatePwd" type="password" placeholder="密码" autocomplete="off">
+    <div class="err" id="gateErr"></div>
+    <button onclick="tryUnlock()">进入看板</button>
+  </div>
+</div>
+
+<div class="app hidden" id="app">
+  <div class="topbar">
+    <div class="tb-line">
+      <div class="tb-title" id="pageTitle">区域销售数据看板</div>
+      <div class="tb-sub" id="pageSub"></div>
+      <div class="tb-actions">
+        <button class="btn" onclick="scrollToCard('target')">目标设置</button>
+        <button class="btn" onclick="scrollToCard('region')">区域挂靠</button>
+        <button class="btn" onclick="openLayoutPanel()">布局</button>
+        <button class="btn" onclick="exportCfg()">导出配置</button>
+        <button class="btn" onclick="document.getElementById('impFile').click()">导入配置</button>
+        <input id="impFile" type="file" accept=".json" class="hidden" onchange="importCfg(this)">
+      </div>
+    </div>
+    <div class="filters" id="filters"></div>
+  </div>
+  <div id="board"></div>
+</div>
+
+<script>/*__ECHARTS__*/</script>
+<script>
+const RAW = /*__RAW__*/;
+const DEFAULT_CFG = /*__CONFIG__*/;
+const CHINA_GEO = /*__GEO__*/;
+</script>
+<script>
+/* ============ 常量与工具 ============ */
+const Y=0,M=1,P=2,C=3,CU=4,CA=5,SE=6,MO=7,A=8,Q=9;
+const BLOCK_BASIC='基础五金', BLOCK_FUNC='功能五金', BLOCK_PROMO='辅料宣传';
+const STORE='dsb.config.v1';
+const MAIN_YEAR = RAW.meta.mainYear || Math.max(...RAW.years);
+
+function fmtW(v,dec){ const n=(v||0)/10000; return n.toLocaleString('zh-CN',{minimumFractionDigits:dec===0?0:1,maximumFractionDigits:dec===0?0:1}); }
+function fmtMoney(v){ return (v||0).toLocaleString('zh-CN',{maximumFractionDigits:0}); }
+function pct(a,b){ if(!b) return null; return (a-b)/Math.abs(b)*100; }
+function pctTxt(v){ if(v===null||!isFinite(v)) return '—'; return (v>0?'+':'')+v.toFixed(1)+'%'; }
+function cls(v){ if(v===null) return 'muted'; return v>0?'up':(v<0?'down':'muted'); }
+function esc(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function sumMap(m){ let t=0; for(const v of m.values()) t+=v; return t; }
+function sortBy(m){ return [...m.entries()].sort((a,b)=>b[1]-a[1]); }
+
+function deepMerge(base,over){
+  if(Array.isArray(base)) return over!==undefined?over:base;
+  if(typeof base!=='object'||base===null) return over!==undefined?over:base;
+  const out={...base};
+  if(over&&typeof over==='object') for(const k of Object.keys(over)) out[k]=deepMerge(base[k],over[k]);
+  return out;
+}
+
+/* ============ 配置 ============ */
+let cfg=loadCfg();
+function loadCfg(){
+  let saved=null;
+  try{ saved=JSON.parse(localStorage.getItem(STORE)||'null'); }catch(e){}
+  return deepMerge(JSON.parse(JSON.stringify(DEFAULT_CFG)), saved||{});
+}
+function saveCfg(){
+  try{ localStorage.setItem(STORE, JSON.stringify(cfg)); cfgDirty=false; }catch(e){ toast('浏览器不允许本地存储，配置仅本次有效'); }
+}
+let cfgDirty=false;
+function markDirty(){ cfgDirty=true; }
+function exportCfg(){
+  const data={...cfg,_exportedAt:new Date().toISOString().slice(0,10)};
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='dashboard-config-'+data._exportedAt+'.json';
+  a.click(); URL.revokeObjectURL(a.href);
+}
+function importCfg(input){
+  const f=input.files[0]; if(!f) return;
+  const rd=new FileReader();
+  rd.onload=()=>{
+    try{
+      const obj=JSON.parse(rd.result);
+      if(!confirm('导入将覆盖当前的目标、区域挂靠与布局，是否继续？')) return;
+      cfg=deepMerge(JSON.parse(JSON.stringify(DEFAULT_CFG)), obj);
+      saveCfg(); rebuildLookups(); renderFilters(); renderAll();
+      toast('配置已导入');
+    }catch(e){ alert('配置文件解析失败：'+e.message); }
+  };
+  rd.readAsText(f);
+  input.value='';
+}
+
+/* ============ 区域/业务员 ============ */
+let CITY_ALL={}, PROV_LIST=[];
+(RAW.allCities||[]).forEach(c=>CITY_ALL[c.name]=c);
+RAW.provs.forEach(p=>PROV_LIST.push(p.name));
+
+let custRegionMap=new Map(), cityRegionMap=new Map(), provRegionMap=new Map(), regionByName=new Map();
+function rebuildLookups(){
+  (cfg.regions||[]).forEach(r=>regionByName.set(r.id,r));
+  custRegionMap=new Map(Object.entries(cfg.customerMap||{}));
+  cityRegionMap=new Map(Object.entries(cfg.cityMap||{}));
+  provRegionMap=new Map(Object.entries(cfg.provinceMap||{}));
+}
+function regionOf(provName,cityName,custName){
+  const raw = custRegionMap.get(custName) || cityRegionMap.get(cityName) || provRegionMap.get(provName) || 'r_na';
+  return regionByName.has(raw) ? raw : 'r_na';
+}
+function regionLabel(id){ const r=regionByName.get(id); return r?r.name:'未分配'; }
+function ownerOf(id){
+  const r=regionByName.get(id);
+  if(!r) return '未分配';
+  if(!r.owners||!r.owners.length) return '未分配';
+  return r.owners[0];
+}
+function salesList(){
+  const set=new Set();
+  (cfg.regions||[]).forEach(r=>(r.owners||[]).forEach(o=>set.add(o)));
+  set.add('未分配');
+  return [...set];
+}
+function regionsList(){ return cfg.regions||[]; }
+
+/* ============ 状态与筛选 ============ */
+const state={year:MAIN_YEAR,mFrom:1,mTo:12,prov:'',city:'',region:'',sales:'',cust:''};
+
+function provName(i){ return RAW.provs[i] ? RAW.provs[i].name : '未识别'; }
+function cityName(i){ return RAW.cities[i] ? RAW.cities[i].name : '未识别'; }
+function cityProv(i){ return RAW.cities[i] ? RAW.cities[i].prov : ''; }
+
+/* 运行时地区修正：cfg.fixes 把未知写法指到标准省市 */
+let eff=new Map(); // rowIndex -> [provName, cityName]
+function buildEffective(){
+  eff=new Map();
+  const fixes=cfg.fixes||{};
+  const unknown=new Set(RAW.issues.unknownGeo.map(u=>u.key));
+  RAW.rows.forEach((r,i)=>{
+    let p=provName(r[P]), c=cityName(r[C]);
+    const key=p+'|'+c;
+    if(unknown.has(key) && fixes[key]){
+      p=fixes[key].prov||p; c=fixes[key].city||p;
+    }
+    eff.set(i,[p,c]);
+  });
+}
+buildEffective();
+
+function rowRegion(r,i){
+  const e=eff.get(i)||[provName(r[P]),cityName(r[C])];
+  return regionOf(e[0],e[1],RAW.custs[r[CU]]);
+}
+function rowMatchBase(r,i,year){
+  if(r[Y]!==year) return false;
+  if(r[M]<state.mFrom||r[M]>state.mTo) return false;
+  const e=eff.get(i)||[provName(r[P]),cityName(r[C])];
+  if(state.prov && e[0]!==state.prov) return false;
+  if(state.city && e[1]!==state.city) return false;
+  if(state.region && rowRegion(r,i)!==state.region) return false;
+  if(state.sales && ownerOf(rowRegion(r,i))!==state.sales) return false;
+  if(state.cust && RAW.custs[r[CU]]!==state.cust) return false;
+  return true;
+}
+let cacheCur=null, cachePrev=null, cacheKey='';
+function rowsCur(){
+  const k=JSON.stringify(state);
+  if(k!==cacheKey){ cacheKey=k; cacheCur=null; cachePrev=null; }
+  if(!cacheCur){ cacheCur=[]; cachePrev=[]; for(let i=0;i<RAW.rows.length;i++){ if(rowMatchBase(RAW.rows[i],i,state.year)) cacheCur.push(i); if(rowMatchBase(RAW.rows[i],i,state.year-1)) cachePrev.push(i); } }
+  return cacheCur;
+}
+function rowsPrev(){ rowsCur(); return cachePrev; }
+
+function aggregate(idxs){
+  const a={amt:0,month:new Array(13).fill(0),cat:new Map(),series:new Map(),cust:new Map(),
+    custGeo:new Map(),city:new Map(),prov:new Map(),sales:new Map(),model:new Map(),
+    qty:new Map(),catQty:new Map(),custSet:new Set()};
+  for(const i of idxs){
+    const r=RAW.rows[i], e=eff.get(i);
+    const amt=r[A];
+    a.amt+=amt;
+    a.month[r[M]]+=amt;
+    a.cat.set(r[CA],(a.cat.get(r[CA])||0)+amt);
+    a.catQty.set(r[CA],(a.catQty.get(r[CA])||0)+r[Q]);
+    a.series.set(r[SE],(a.series.get(r[SE])||0)+amt);
+    a.cust.set(r[CU],(a.cust.get(r[CU])||0)+amt);
+    if(!a.custGeo.has(r[CU])) a.custGeo.set(r[CU],{prov:e[0],city:e[1]});
+    a.city.set(e[1],(a.city.get(e[1])||0)+amt);
+    a.prov.set(e[0],(a.prov.get(e[0])||0)+amt);
+    a.model.set(r[MO],(a.model.get(r[MO])||0)+amt);
+    a.qty.set(r[MO],(a.qty.get(r[MO])||0)+r[Q]);
+    const reg=regionOf(e[0],e[1],RAW.custs[r[CU]]);
+    const ow=ownerOf(reg);
+    a.sales.set(ow,(a.sales.get(ow)||0)+amt);
+    a.custSet.add(r[CU]);
+  }
+  return a;
+}
+
+/* ============ 目标 ============ */
+function cityTarget(name){ return (cfg.targets.city||{})[name]||0; }
+function regionTarget(id){ return (cfg.targets.region||{})[id]||0; }
+function salesTarget(name){
+  if(cfg.targets.sales && cfg.targets.sales[name]!==undefined) return cfg.targets.sales[name];
+  let t=0;
+  regionsList().forEach(r=>{ if((r.owners||[]).includes(name)) t+=regionTarget(r.id); });
+  return t;
+}
+function scopeCities(){
+  const set=new Set();
+  for(const i of rowsCur()){ const e=eff.get(i); if(e) set.add(e[1]); }
+  return set;
+}
+function targetScope(){
+  if(!state.prov&&!state.city&&!state.region&&!state.sales&&!state.cust)
+    return {v:cfg.targets.company||0, label:'公司总目标'};
+  if(state.city) return {v:cityTarget(state.city), label:'城市目标 · '+state.city};
+  if(state.cust){
+    const rows=rowsCur(); const cities=new Set(rows.map(i=>eff.get(i)[1]));
+    let v=0; cities.forEach(c=>v+=cityTarget(c));
+    return {v, label:'客户所在城市目标合计'};
+  }
+  if(state.region){
+    const r=regionByName.get(state.region);
+    let v=regionTarget(state.region);
+    if(!v && r) v=(r.owners||[]).reduce((s,o)=>s+salesTarget(o),0);
+    return {v, label:'区域目标 · '+regionLabel(state.region)};
+  }
+  if(state.sales) return {v:salesTarget(state.sales), label:'业务员目标 · '+state.sales};
+  if(state.prov){
+    let v=0; for(const c of scopeCities()) v+=cityTarget(c);
+    return {v, label:'城市目标合计 · '+state.prov};
+  }
+  return {v:cfg.targets.company||0, label:'公司总目标'};
+}
+
+/* ============ 图表实例管理 ============ */
+const charts=new Map();
+function chartOf(el){
+  if(charts.has(el)){ const c=charts.get(el); if(!c.isDisposed()) c.dispose(); }
+  const c=echarts.init(el,null,{renderer:'canvas'});
+  charts.set(el,c);
+  return c;
+}
+window.addEventListener('resize',()=>{ charts.forEach(c=>{ if(!c.isDisposed()) c.resize(); }); });
+const PALETTE=['#2563a8','#2f9e6e','#e08a2b','#7c6bb0','#d9534f','#3f8f8a','#8a9bb5','#b07d4a'];
+
+/* ============ 筛选器 ============ */
+function sel(id,label,options,value,onChange){
+  return `<div class="f"><label>${label}</label><select id="${id}" onchange="onFilter('${id}',this.value)">${options.map(o=>`<option value="${esc(o.v)}" ${o.v===value?'selected':''}>${esc(o.t)}</option>`).join('')}</select></div>`;
+}
+function renderFilters(){
+  const years=RAW.years.map(y=>({v:String(y),t:y+' 年'}));
+  const provOpts=[{v:'',t:'全部省份'}].concat(RAW.provs.map(p=>({v:p.name,t:p.name})));
+  const citySet=new Set();
+  RAW.rows.forEach((r,i)=>{ const e=eff.get(i); if(state.prov&&e[0]!==state.prov) return; citySet.add(e[1]); });
+  const cityOpts=[{v:'',t:'全部城市'}].concat([...citySet].sort().map(c=>({v:c,t:c})));
+  const regionOpts=[{v:'',t:'全部区域'}].concat(regionsList().map(r=>({v:r.id,t:r.name})));
+  const salesOpts=[{v:'',t:'全部业务员'}].concat(salesList().map(s=>({v:s,t:s})));
+  const custSet=new Set();
+  RAW.rows.forEach((r,i)=>{ if(state.prov&&eff.get(i)[0]!==state.prov) return; if(state.city&&eff.get(i)[1]!==state.city) return; custSet.add(RAW.custs[r[CU]]); });
+  const custOpts=[{v:'',t:'全部客户'}].concat([...custSet].sort().map(c=>({v:c,t:c})));
+  const mOpts=n=>Array.from({length:12},(_,k)=>({v:String(k+1),t:(k+1)+' 月'}));
+
+  document.getElementById('filters').innerHTML=
+    sel('fYear','年度',years,String(state.year))
+   + sel('fMFrom','起始月',mOpts(),String(state.mFrom))
+   + sel('fMTo','结束月',mOpts(),String(state.mTo))
+   + sel('fProv','省份',provOpts,state.prov)
+   + sel('fCity','城市',cityOpts,state.city)
+   + sel('fRegion','区域',regionOpts,state.region)
+   + sel('fSales','业务员',salesOpts,state.sales)
+   + sel('fCust','客户',custOpts,state.cust)
+   + `<div class="f"><label>&nbsp;</label><button class="btn" onclick="resetFilters()">重置筛选</button></div>`;
+
+  document.getElementById('pageTitle').textContent=RAW.meta.title||'区域销售数据看板';
+  document.getElementById('pageSub').textContent=`${state.year} 年 ${state.mFrom}-${state.mTo} 月 · 数据截至 ${RAW.meta.builtAt} · ${RAW.meta.rows} 行`;
+}
+function onFilter(id,v){
+  const map={fYear:'year',fMFrom:'mFrom',fMTo:'mTo',fProv:'prov',fCity:'city',fRegion:'region',fSales:'sales',fCust:'cust'};
+  const key=map[id];
+  if(key==='year'||key==='mFrom'||key==='mTo') state[key]=parseInt(v,10);
+  else state[key]=v;
+  if(key==='prov') state.city='';
+  if(key==='year') { /* 目标口径随年度不变 */ }
+  expandedCust=null;
+  renderFilters(); renderAll();
+}
+function resetFilters(){
+  Object.assign(state,{mFrom:1,mTo:12,prov:'',city:'',region:'',sales:'',cust:''});
+  expandedCust=null; renderFilters(); renderAll();
+}
+
+/* ============ 模块定义 ============ */
+const MODULES=[
+  {k:'kpi',t:'核心指标',w:12,r:renderKPI},
+  {k:'cityTarget',t:'城市目标进度',w:6,r:renderCityTarget},
+  {k:'monthly',t:'月度同比',w:6,r:renderMonthly},
+  {k:'cat',t:'品类同比涨跌',w:6,r:renderCat},
+  {k:'series',t:'产品系列同比（气泡）',w:6,r:renderSeries},
+  {k:'customer',t:'客户规模与增长（气泡）',w:6,r:renderCustomer},
+  {k:'map',t:'区域地图',w:6,r:renderMap},
+  {k:'custTable',t:'客户排名',w:12,r:renderCustTable},
+  {k:'sales',t:'业务员业绩',w:6,r:renderSales},
+  {k:'monthTable',t:'月度分析表',w:6,r:renderMonthTable},
+  {k:'modelTable',t:'产品型号明细',w:12,r:renderModelTable},
+  {k:'basic',t:'基础五金看板',w:4,r:el=>renderBlock(el,BLOCK_BASIC)},
+  {k:'func',t:'功能五金看板',w:4,r:el=>renderBlock(el,BLOCK_FUNC)},
+  {k:'promo',t:'辅料看板',w:4,r:el=>renderBlock(el,BLOCK_PROMO)},
+  {k:'target',t:'目标设置',w:6,r:renderTarget},
+  {k:'region',t:'区域挂靠设置',w:6,r:renderRegion},
+  {k:'health',t:'数据体检',w:12,r:renderHealth},
+];
+const MOD_MAP=Object.fromEntries(MODULES.map(m=>[m.k,m]));
+
+let layout=normalizeLayout(cfg.layout);
+function normalizeLayout(l){
+  const valid=new Set(MODULES.map(m=>m.k));
+  let arr=Array.isArray(l)&&l.length?l.map(x=>typeof x==='string'?{k:x,w:(MOD_MAP[x]||{}).w||12,v:true,c:false}:{k:x.k,w:x.w||12,v:x.v!==false,c:!!x.c}).filter(x=>valid.has(x.k)):[];
+  const have=new Set(arr.map(x=>x.k));
+  MODULES.forEach(m=>{ if(!have.has(m.k)) arr.push({k:m.k,w:m.w,v:true,c:false}); });
+  return arr;
+}
+
+let boardBuilt=false;
+function buildBoard(){
+  const board=document.getElementById('board');
+  board.innerHTML='';
+  layout.forEach(item=>{
+    if(!item.v) return;
+    const m=MOD_MAP[item.k]; if(!m) return;
+    const card=document.createElement('div');
+    card.className='card'+(item.c?' collapsed':'');
+    card.dataset.k=item.k;
+    card.style.gridColumn='span '+item.w;
+    card.innerHTML=`<div class="card-hd" draggable="true">
+        <span class="t">${esc(m.t)}</span>
+        <span class="tools">
+          <button class="mini" onclick="cycleWidth('${item.k}')">宽 ${item.w}/12</button>
+          <button class="mini" onclick="toggleCollapse('${item.k}')">折叠</button>
+          <button class="mini" onclick="hideModule('${item.k}')">隐藏</button>
+        </span>
+      </div><div class="card-bd" data-bd="${item.k}"></div>`;
+    board.appendChild(card);
+  });
+  boardBuilt=true;
+  bindDrag();
+}
+function cardOf(k){ return [...document.querySelectorAll('#board .card')].find(c=>c.dataset.k===k); }
+function bodyOf(k){ const c=cardOf(k); return c?c.querySelector('.card-bd'):null; }
+function cycleWidth(k){
+  const it=layout.find(x=>x.k===k); if(!it) return;
+  it.w = it.w===12?6:(it.w===6?4:12);
+  const c=cardOf(k); if(c) c.style.gridColumn='span '+it.w;
+  const btn=c&&c.querySelector('.card-hd .mini'); if(btn) btn.textContent='宽 '+it.w+'/12';
+  charts.forEach(ch=>{ if(!ch.isDisposed()) ch.resize(); });
+  markDirty(); saveCfg();
+}
+function toggleCollapse(k){
+  const it=layout.find(x=>x.k===k); it.c=!it.c;
+  cardOf(k).classList.toggle('collapsed',it.c);
+  charts.forEach(ch=>{ if(!ch.isDisposed()) ch.resize(); });
+  markDirty(); saveCfg();
+}
+function hideModule(k){
+  const it=layout.find(x=>x.k===k); it.v=false;
+  renderAll(); markDirty(); saveCfg();
+}
+function scrollToCard(k){
+  const c=cardOf(k);
+  if(!c){ const it=layout.find(x=>x.k===k); if(it){ it.v=true; it.c=false; renderAll(); } }
+  const c2=cardOf(k); if(c2) c2.scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+/* 拖拽换位 */
+let dragKey=null;
+function bindDrag(){
+  const board=document.getElementById('board');
+  board.addEventListener('dragstart',e=>{
+    const hd=e.target.closest('.card-hd'); if(!hd) return;
+    const card=hd.closest('.card'); dragKey=card.dataset.k; card.classList.add('dragging');
+    e.dataTransfer.effectAllowed='move'; try{e.dataTransfer.setData('text/plain',dragKey);}catch(err){}
+  });
+  board.addEventListener('dragover',e=>{
+    if(!dragKey) return; e.preventDefault();
+    const over=e.target.closest('.card'); if(!over||over.dataset.k===dragKey) return;
+    const src=cardOf(dragKey); if(!src) return;
+    const rect=over.getBoundingClientRect();
+    const before=(e.clientX-rect.left)<rect.width/2;
+    over.parentNode.insertBefore(src, before?over:over.nextSibling);
+  });
+  board.addEventListener('dragend',()=>{
+    document.querySelectorAll('#board .card.dragging').forEach(c=>c.classList.remove('dragging'));
+    dragKey=null; syncLayoutOrder();
+  });
+  board.addEventListener('drop',e=>e.preventDefault());
+}
+function syncLayoutOrder(){
+  const order=[...document.querySelectorAll('#board .card')].map(c=>c.dataset.k);
+  const hidden=layout.filter(x=>!x.v).map(x=>x.k);
+  const byKey=Object.fromEntries(layout.map(x=>[x.k,x]));
+  layout=order.map(k=>byKey[k]).concat(hidden.map(k=>byKey[k])).filter(Boolean);
+  markDirty(); saveCfg();
+}
+
+/* 布局面板 */
+function openLayoutPanel(){
+  const rows=MODULES.map(m=>{
+    const it=layout.find(x=>x.k===m.k)||{v:true,w:m.w};
+    return `<tr>
+      <td style="text-align:left">${esc(m.t)}</td>
+      <td><input type="checkbox" ${it.v?'checked':''} onchange="setModuleVisible('${m.k}',this.checked)"></td>
+      <td><select onchange="setModuleWidth('${m.k}',this.value)">
+        ${[12,6,4].map(w=>`<option value="${w}" ${it.w===w?'selected':''}>${w}/12 ${w===12?'(整行)':w===6?'(一半)':'(三分之一)'}</option>`).join('')}
+      </select></td>
+      <td><button class="btn" onclick="moveModule('${m.k}',-1)">↑</button>
+          <button class="btn" onclick="moveModule('${m.k}',1)">↓</button></td>
+    </tr>`;
+  }).join('');
+  showModal('布局设置',`
+    <div class="tip">拖动卡片标题可换位；此处可精确控制显隐、宽度与顺序。配置只存在本机浏览器。</div>
+    <div class="tb-wrap" style="margin-top:10px"><table class="grid">
+      <thead><tr><th>模块</th><th>显示</th><th>宽度</th><th>顺序</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+    <div class="row-inline" style="margin-top:12px">
+      <button class="btn primary" onclick="saveCfg();closeModal();toast('布局已保存')">保存</button>
+      <button class="btn" onclick="resetLayout()">恢复默认布局</button>
+    </div>`);
+}
+function setModuleVisible(k,v){ const it=layout.find(x=>x.k===k); it.v=v; renderAll(); markDirty(); }
+function setModuleWidth(k,w){
+  const it=layout.find(x=>x.k===k); it.w=parseInt(w,10);
+  const c=cardOf(k); if(c) c.style.gridColumn='span '+it.w;
+  markDirty(); saveCfg();
+  setTimeout(()=>charts.forEach(ch=>{if(!ch.isDisposed())ch.resize();}),60);
+}
+function moveModule(k,dir){
+  const i=layout.findIndex(x=>x.k===k); const j=i+dir;
+  if(i<0||j<0||j>=layout.length) return;
+  const tmp=layout[i]; layout[i]=layout[j]; layout[j]=tmp;
+  renderAll(); markDirty();
+}
+
+/* ============ 渲染主流程 ============ */
+function renderAll(){
+  if(!boardBuilt) buildBoard();
+  const cur=rowsCur();
+  const agg=aggregate(cur), aggPrev=aggregate(rowsPrev());
+  window.__A={cur,agg,aggPrev};
+  layout.forEach(item=>{
+    if(!item.v) return;
+    const m=MOD_MAP[item.k]; if(!m) return;
+    const bd=bodyOf(item.k);
+    if(!bd) return;
+    charts.forEach((ch,dom)=>{ if(bd.contains(dom)){ try{ch.dispose();}catch(e){} charts.delete(dom); } });
+    bd.innerHTML='';
+    if(item.c) return;
+    try{ m.r(bd,agg,aggPrev); }
+    catch(err){ bd.innerHTML='<div class="empty">模块渲染失败：'+esc(err.message)+'</div>'; console.error(err); }
+  });
+  charts.forEach(ch=>{ if(!ch.isDisposed()) ch.resize(); });
+}
+
+/* ============ KPI ============ */
+function renderKPI(el,agg,aggPrev){
+  const t=targetScope();
+  const yoy=pct(agg.amt,aggPrev.amt);
+  const comp=t.v?agg.amt/10000/t.v*100:null;
+  const gap=t.v?t.v-agg.amt/10000:null;
+  el.innerHTML=`<div class="kpi-grid">
+    <div class="kpi"><div class="lab">销售额</div>
+      <div class="val">${fmtW(agg.amt)}<small style="font-size:12px;font-weight:400"> 万元</small></div>
+      <div class="sub">${state.year} 年 ${state.mFrom}-${state.mTo} 月 · ${agg.custSet.size} 个客户</div></div>
+    <div class="kpi"><div class="lab">同比（对比 ${state.year-1} 年同期）</div>
+      <div class="val ${cls(yoy)}">${yoy===null?'—':(agg.amt-aggPrev.amt>=0?'+':'')+fmtW(agg.amt-aggPrev.amt)}<small style="font-size:12px;font-weight:400"> 万元</small></div>
+      <div class="sub ${cls(yoy)}">同比增长 ${pctTxt(yoy)} · 上年同期 ${fmtW(aggPrev.amt)} 万元</div></div>
+    <div class="kpi"><div class="lab">目标完成率</div>
+      <div class="val ${comp===null?'muted':(comp>=100?'up':(comp>=80?'warn':'down'))}">${comp===null?'—':comp.toFixed(1)}<small style="font-size:12px;font-weight:400">%</small></div>
+      <div class="sub">${t.label}：${fmtW(t.v*10000)} 万元 · ${comp===null?'未设目标':'缺口 '+fmtW(Math.max(gap,0)*10000)+' 万元'}</div></div>
+    <div class="kpi"><div class="lab">区域 / 业务员覆盖</div>
+      <div class="val">${agg.sales.size}<small style="font-size:12px;font-weight:400"> 人</small></div>
+      <div class="sub">${[...agg.sales.keys()].join('、')||'—'}</div></div>
+  </div>`;
+}
+
+/* ============ 城市目标进度 ============ */
+function renderCityTarget(el,agg,aggPrev){
+  const rows=[];
+  const prevMap=new Map();
+  for(const i of rowsPrev()){ const e=eff.get(i); prevMap.set(e[1],(prevMap.get(e[1])||0)+RAW.rows[i][A]); }
+  const allCities=new Set([...agg.city.keys()].filter(c=>c.indexOf('-未填城市')<0));
+  Object.keys(cfg.targets.city||{}).forEach(c=>{ if((cfg.targets.city[c]||0)>0) allCities.add(c); });
+  allCities.forEach(c=>{
+    const amt=agg.city.get(c)||0, tgt=cityTarget(c);
+    rows.push({c,prov:(CITY_ALL[c]||{}).prov||'—',amt,tgt,prev:prevMap.get(c)||0,
+      rate:tgt?amt/10000/tgt*100:null,gap:tgt?tgt-amt/10000:null});
+  });
+  rows.sort((a,b)=>(b.rate===null?-1:b.rate)-(a.rate===null?-1:a.rate)||b.amt-a.amt);
+  el.innerHTML=`<div class="tb-wrap short"><table class="grid">
+    <thead><tr><th>城市</th><th>省份</th><th>销售额(万)</th><th>目标(万)</th><th>完成率</th><th>缺口(万)</th><th>同比</th></tr></thead>
+    <tbody>${rows.map(r=>`<tr>
+      <td>${esc(r.c)}</td><td style="text-align:left">${esc(r.prov)}</td>
+      <td>${fmtW(r.amt)}</td><td>${r.tgt?fmtW(r.tgt*10000):'<span class="muted">未设</span>'}</td>
+      <td>${r.rate===null?'<span class="muted">—</span>':`<div class="row-inline" style="justify-content:flex-end"><span>${r.rate.toFixed(1)}%</span><div class="rate-bar"><i class="${r.rate>=100?'ok':''}" style="width:${Math.min(Math.max(r.rate,0),100)}%"></i></div></div>`}</td>
+      <td>${r.gap===null?'<span class="muted">—</span>':`<span class="${r.gap>0?'down':'up'}">${fmtW(Math.max(r.gap,0)*10000)}</span>`}</td>
+      <td>${pctTxt(pct(r.amt,r.prev))}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">暂无城市数据</td></tr>'}
+    </tbody></table></div>
+    <div class="hint">城市目标可在「目标设置」中修改；未设目标的城市只显示销售额。</div>`;
+}
+
+/* ============ 月度同比 ============ */
+function renderMonthly(el,agg,aggPrev){
+  const months=Array.from({length:12},(_,i)=>i+1);
+  const c=chartOf(el.querySelector('.chart')||createChart(el,'chart'));
+  c.setOption({
+    grid:{left:48,right:16,top:28,bottom:26},
+    tooltip:{trigger:'axis',valueFormatter:v=>(v/10000).toFixed(1)+' 万'},
+    legend:{data:[state.year+' 年',(state.year-1)+' 年'],right:0,top:0,textStyle:{fontSize:11}},
+    xAxis:{type:'category',data:months.map(m=>m+'月'),axisLine:{lineStyle:{color:'#dfe5ee'}},axisLabel:{fontSize:11}},
+    yAxis:{type:'value',splitLine:{lineStyle:{color:'#eef2f7'}},axisLabel:{fontSize:11,formatter:v=>v/10000+'万'}},
+    series:[
+      {name:state.year+' 年',type:'bar',data:agg.month.slice(1),itemStyle:{color:'#2563a8'},barMaxWidth:16},
+      {name:(state.year-1)+' 年',type:'bar',data:aggPrev.month.slice(1),itemStyle:{color:'#c7d2e2'},barMaxWidth:16}
+    ]
+  },true);
+}
+function createChart(el,cls){
+  const div=document.createElement('div');
+  div.className='chart '+(cls||'');
+  el.appendChild(div);
+  return div;
+}
+
+/* ============ 品类同比 ============ */
+function renderCat(el,agg,aggPrev){
+  const list=RAW.cats.map((c,i)=>({name:c.name,cur:agg.cat.get(i)||0,prev:aggPrev.cat.get(i)||0}))
+    .filter(x=>x.cur||x.prev);
+  list.forEach(x=>x.delta=x.cur-x.prev);
+  list.sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta));
+  const div=createChart(el,'chart');
+  const c=chartOf(div);
+  c.setOption({
+    grid:{left:80,right:30,top:24,bottom:24},
+    tooltip:{trigger:'axis',axisPointer:{type:'shadow'},
+      formatter:p=>{const x=list.find(i=>i.name===p[0].name)||{};
+        return `<b>${p[0].name}</b><br/>本年 ${(x.cur/10000).toFixed(1)} 万<br/>上年 ${(x.prev/10000).toFixed(1)} 万<br/>增量 ${(x.delta/10000).toFixed(1)} 万（${pctTxt(pct(x.cur,x.prev))}）`;}},
+    xAxis:{type:'value',splitLine:{lineStyle:{color:'#eef2f7'}},axisLabel:{fontSize:11,formatter:v=>v/10000+'万'}},
+    yAxis:{type:'category',data:list.map(x=>x.name).reverse(),axisLabel:{fontSize:11}},
+    series:[{type:'bar',data:list.map(x=>({value:x.delta,itemStyle:{color:x.delta>=0?'#2f9e6e':'#d9534f'}})).reverse(),
+      barMaxWidth:16,label:{show:true,position:'right',fontSize:10,formatter:p=>(p.value/10000).toFixed(1)}}]
+  },true);
+  c.on('click',p=>drillCategory(list.find(x=>x.name===p.name)?.name||p.name));
+  const hint=document.createElement('div'); hint.className='hint';
+  hint.textContent='点击任一品类可下钻该品类全部型号明细';
+  el.appendChild(hint);
+}
+
+function drillCategory(catName){
+  const rows=rowsCur();
+  const catIdx=RAW.cats.findIndex(c=>c.name===catName);
+  const aggCur=new Map(), aggPrev=new Map();
+  const add=(m,key,r)=>{ const o=m.get(key)||{amt:0,qty:0}; o.amt+=r[A]; o.qty+=r[Q]; m.set(key,o); };
+  for(const i of rows){ const r=RAW.rows[i]; if(r[CA]===catIdx){ add(aggCur,r[MO],r); } }
+  for(const i of rowsPrev()){ const r=RAW.rows[i]; if(r[CA]===catIdx){ add(aggPrev,r[MO],r); } }
+  const list=[...new Set([...aggCur.keys(),...aggPrev.keys()])].map(mi=>{
+    const m=RAW.models[mi]||{name:'未知'};
+    const a=aggCur.get(mi)||{amt:0,qty:0}, b=aggPrev.get(mi)||{amt:0,qty:0};
+    return {name:m.name,series:RAW.series[m.ser]||'',qty:a.qty,amt:a.amt,qtyPrev:b.qty,amtPrev:b.amt,
+      delta:a.amt-b.amt,off:m.off,isNew:!b.amt&&a.amt};
+  }).sort((x,y)=>y.amt-x.amt);
+  const total=list.reduce((s,x)=>s+x.amt,0);
+  showModal(`品类下钻 · ${catName}（合计 ${fmtW(total)} 万元）`,tableHTML(list,'型号'));
+}
+
+function tableHTML(list,firstCol){
+  return `<div class="tb-wrap" style="max-height:60vh"><table class="grid">
+    <thead><tr><th>${firstCol}</th><th>系列</th><th>本年数量</th><th>本年金额(万)</th><th>上年数量</th><th>上年金额(万)</th><th>同比增量(万)</th><th>同比率</th><th>标记</th></tr></thead>
+    <tbody>${list.map(x=>`<tr>
+      <td>${esc(x.name)}</td><td style="text-align:left">${esc(x.series||'')}</td>
+      <td>${x.qty}</td><td>${fmtW(x.amt)}</td><td>${x.qtyPrev||0}</td><td>${fmtW(x.amtPrev||0)}</td>
+      <td class="${cls(x.delta)}">${fmtW(x.delta)}</td><td class="${cls(x.delta)}">${pctTxt(pct(x.amt,x.amtPrev||0))}</td>
+      <td>${x.off?'<span class="pill off">已下架</span>':(x.isNew?'<span class="pill new">新增</span>':'')}</td></tr>`).join('')
+      ||'<tr><td colspan="9" class="empty">无明细</td></tr>'}
+      <tr><td><b>合计</b></td><td></td><td></td><td><b>${fmtW(list.reduce((s,x)=>s+x.amt,0))}</b></td><td></td>
+      <td><b>${fmtW(list.reduce((s,x)=>s+(x.amtPrev||0),0))}</b></td><td></td><td></td><td></td></tr>
+    </tbody></table></div>`;
+}
+
+/* ============ 系列气泡 ============ */
+function renderSeries(el,agg,aggPrev){
+  const list=RAW.series.map((s,i)=>({name:s,cur:agg.series.get(i)||0,prev:aggPrev.series.get(i)||0}))
+    .filter(x=>x.cur);
+  list.forEach(x=>{x.delta=x.cur-x.prev; x.rate=pct(x.cur,x.prev);});
+  list.sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta));
+  const top=list.slice(0,20);
+  const div=createChart(el,'chart'); const c=chartOf(div);
+  c.setOption({
+    grid:{left:60,right:30,top:26,bottom:40},
+    tooltip:{formatter:p=>{const d=p.data; return `<b>${d.name}</b><br/>本年 ${d.value[0].toFixed(1)} 万<br/>同比 ${pctTxt(d.value[1])}`;}},
+    xAxis:{name:'本年销售额(万)',nameLocation:'middle',nameGap:24,nameTextStyle:{fontSize:11},type:'value',splitLine:{lineStyle:{color:'#eef2f7'}},axisLabel:{fontSize:11,formatter:v=>v.toFixed(0)}},
+    yAxis:{name:'同比增长率',type:'value',axisLabel:{fontSize:11,formatter:v=>v+'%'},splitLine:{lineStyle:{color:'#eef2f7'}}},
+    series:[{type:'scatter',
+      data:top.map(x=>({name:x.name,value:[+(x.cur/10000).toFixed(2),x.rate===null?150:Math.max(Math.min(x.rate,150),-100)],
+        itemStyle:{color:x.delta>=0?'#2f9e6e':'#d9534f'}})),
+      symbolSize:d=>Math.max(10,Math.min(46,Math.sqrt(d[0])*1.9)),
+      label:{show:true,position:'top',fontSize:10,formatter:p=>p.data.name.length>8?p.data.name.slice(0,8):p.data.name}
+    }]
+  },true);
+  c.on('click',p=>drillSeries(p.data.name));
+  const climax=document.createElement('div'); climax.className='hint';
+  climax.textContent='气泡越大金额越高；绿=同比增长、红=同比下降；点击气泡下钻系列型号。同比率超 150% 按 150% 显示。';
+  el.appendChild(climax);
+}
+function drillSeries(serName){
+  const serIdx=RAW.series.indexOf(serName);
+  const aggC=new Map(), aggP=new Map();
+  const add=(m,r)=>{ const o=m.get(r[MO])||{amt:0,qty:0}; o.amt+=r[A]; o.qty+=r[Q]; m.set(r[MO],o); };
+  for(const i of rowsCur()){ const r=RAW.rows[i]; if(r[SE]===serIdx) add(aggC,r); }
+  for(const i of rowsPrev()){ const r=RAW.rows[i]; if(r[SE]===serIdx) add(aggP,r); }
+  const list=[...new Set([...aggC.keys(),...aggP.keys()])].map(mi=>{
+    const m=RAW.models[mi]||{name:'未知'};
+    const a=aggC.get(mi)||{amt:0,qty:0}, b=aggP.get(mi)||{amt:0,qty:0};
+    return {name:m.name,series:serName,qty:a.qty,amt:a.amt,qtyPrev:b.qty,amtPrev:b.amt,delta:a.amt-b.amt,
+      off:m.off,isNew:!b.amt&&a.amt};
+  }).sort((x,y)=>y.amt-x.amt);
+  showModal(`系列下钻 · ${serName}（合计 ${fmtW(list.reduce((s,x)=>s+x.amt,0))} 万元）`,tableHTML(list,'型号'));
+}
+
+/* ============ 客户气泡 + 框选 ============ */
+function renderCustomer(el,agg,aggPrev){
+  const list=[...agg.cust.entries()].map(([ci,amt])=>({ci,name:RAW.custs[ci],cur:amt,prev:aggPrev.cust.get(ci)||0}));
+  list.forEach(x=>{x.rate=pct(x.cur,x.prev);});
+  const div=createChart(el,'chart'); const c=chartOf(div);
+  c.setOption({
+    grid:{left:60,right:30,top:26,bottom:40},
+    brush:{toolbox:['rect','clear'],xAxisIndex:'all',yAxisIndex:'all',throttleType:'debounce',throttleDelay:120},
+    tooltip:{formatter:p=>{const d=p.data; return `<b>${d.name}</b><br/>本年 ${d.value[0].toFixed(1)} 万<br/>上年 ${(d.prev/10000).toFixed(1)} 万<br/>同比 ${pctTxt(d.value[1])}`;}},
+    xAxis:{name:'本年销售额(万)',nameLocation:'middle',nameGap:24,nameTextStyle:{fontSize:11},type:'value',splitLine:{lineStyle:{color:'#eef2f7'}},axisLabel:{fontSize:11,formatter:v=>v.toFixed(0)}},
+    yAxis:{name:'同比增长率',type:'value',axisLabel:{fontSize:11,formatter:v=>v+'%'},splitLine:{lineStyle:{color:'#eef2f7'}}},
+    series:[{type:'scatter',
+      data:list.map(x=>({name:x.name,value:[+(x.cur/10000).toFixed(2),x.rate===null?150:Math.max(Math.min(x.rate,150),-100)],
+        prev:x.prev,itemStyle:{color:(x.cur-x.prev)>=0?'#2f9e6e':'#d9534f'}})),
+      symbolSize:d=>Math.max(8,Math.min(40,Math.sqrt(d[0])*1.7))}]
+  },true);
+  const box=document.createElement('div'); box.className='sel-box'; el.appendChild(box);
+  c.on('brushSelected',p=>{
+    const sel=(p.batch&&p.batch[0]&&p.batch[0].selected)||[];
+    if(!sel.length||!sel[0].dataIndex.length){ box.innerHTML=''; return; }
+    const picked=sel[0].dataIndex.map(i=>list[i]).filter(Boolean)
+      .sort((a,b)=>b.cur-a.cur);
+    box.innerHTML=`<div class="sec-title">框选 ${picked.length} 个客户，合计 ${fmtW(picked.reduce((s,x)=>s+x.cur,0))} 万元
+      <button class="btn" style="margin-left:8px" onclick="clearBrush()">清除</button></div>
+      <div class="tb-wrap short"><table class="grid"><thead><tr><th>客户</th><th>本年(万)</th><th>上年(万)</th><th>同比</th></tr></thead>
+      <tbody>${picked.map(x=>`<tr><td>${esc(x.name)}</td><td>${fmtW(x.cur)}</td><td>${fmtW(x.prev)}</td><td class="${cls(x.cur-x.prev)}">${pctTxt(x.rate)}</td></tr>`).join('')}</tbody></table></div>`;
+    charts.forEach(ch=>{if(!ch.isDisposed())ch.resize();});
+  });
+  c.on('click',p=>{ if(p.data&&p.data.name) drillCustomer(p.data.name); });
+  window.__clearBrush=()=>{ try{c.dispatchAction({type:'brush',areas:[]});}catch(e){} box.innerHTML=''; };
+}
+function clearBrush(){ (window.__clearBrush||function(){})(); }
+function drillCustomer(name){
+  const ci=RAW.custs.indexOf(name);
+  const aggC=new Map(), aggP=new Map();
+  for(const i of rowsCur()){ const r=RAW.rows[i]; if(r[CU]===ci){ const o=aggC.get(r[MO])||{amt:0,qty:0}; o.amt+=r[A];o.qty+=r[Q]; aggC.set(r[MO],o);} }
+  for(const i of rowsPrev()){ const r=RAW.rows[i]; if(r[CU]===ci){ const o=aggP.get(r[MO])||{amt:0,qty:0}; o.amt+=r[A];o.qty+=r[Q]; aggP.set(r[MO],o);} }
+  const list=[...new Set([...aggC.keys(),...aggP.keys()])].map(mi=>{
+    const m=RAW.models[mi]||{name:'未知'};
+    const a=aggC.get(mi)||{amt:0,qty:0}, b=aggP.get(mi)||{amt:0,qty:0};
+    return {name:m.name,series:RAW.series[m.ser]||'',qty:a.qty,amt:a.amt,qtyPrev:b.qty,amtPrev:b.amt,
+      delta:a.amt-b.amt,off:m.off,isNew:!b.amt&&a.amt};
+  }).sort((x,y)=>y.amt-x.amt);
+  showModal(`客户下钻 · ${name}（合计 ${fmtW(list.reduce((s,x)=>s+x.amt,0))} 万元）`,tableHTML(list,'型号'));
+}
+
+/* ============ 地图 ============ */
+function renderMap(el,agg,aggPrev){
+  echarts.registerMap('china',CHINA_GEO);
+  const prevCity=new Map();
+  for(const i of rowsPrev()){ const e=eff.get(i); prevCity.set(e[1],(prevCity.get(e[1])||0)+RAW.rows[i][A]); }
+  const maxProv=Math.max(1,...[...agg.prov.values()].map(v=>v/10000));
+  const bucket=v=>{ if(!v) return '#f4f6f9'; const r=v/maxProv; return r<.12?'#e8f0fa':r<.3?'#c9dcf1':r<.55?'#8fb4dc':r<.8?'#4f86bd':'#2563a8'; };
+  const provData=new Map();
+  for(const [p,v] of agg.prov) provData.set(p,v);
+  const regions=[...provData.entries()].map(([name,v])=>({name,itemStyle:{areaColor:bucket(v/10000)}}));
+
+  const cityPts=[...agg.city.entries()].filter(([c,amt])=>amt).map(([c,amt])=>{
+    const info=CITY_ALL[c]||{};
+    const prev=prevCity.get(c)||0, rate=pct(amt,prev);
+    return {name:c,value:[info.lng||0,info.lat||0,+(amt/10000).toFixed(1)],
+      rate,itemStyle:{color:rate===null?'#e08a2b':(rate>=0?'#2f9e6e':'#d9534f')}};
+  }).filter(p=>p.value[0]&&p.value[1]);
+
+  const geoOpt={map:'china',roam:true,zoom:1.1,
+    layoutCenter:['50%','52%'],layoutSize:'108%',
+    itemStyle:{areaColor:'#f4f6f9',borderColor:'#cfd8e6',borderWidth:.8},
+    emphasis:{itemStyle:{areaColor:'#e3ecf7'},label:{show:true,fontSize:11}},
+    label:{show:false},regions};
+
+  if(state.prov&&cityPts.length){
+    const lngs=cityPts.map(p=>p.value[0]), lats=cityPts.map(p=>p.value[1]);
+    const cx=(Math.min(...lngs)+Math.max(...lngs))/2, cy=(Math.min(...lats)+Math.max(...lats))/2;
+    const span=Math.max(Math.max(...lngs)-Math.min(...lngs), Math.max(...lats)-Math.min(...lats), 0.6);
+    geoOpt.center=[cx,cy]; geoOpt.zoom=Math.max(2,Math.min(9, 3.2/Math.pow(span,0.55)));
+  }
+
+  const div=createChart(el,'chart'); const c=chartOf(div);
+  c.setOption({
+    tooltip:{trigger:'item',formatter:p=>{
+      if(p.seriesType==='scatter'){ const d=p.data; return `<b>${d.name}</b><br/>销售额 ${d.value[2]} 万元<br/>同比 ${pctTxt(d.rate)}`; }
+      const v=provData.get(p.name); return `<b>${p.name}</b><br/>${v?('销售额 '+(v/10000).toFixed(1)+' 万元'):'无销售'}`;
+    }},
+    geo:geoOpt,
+    series:[{type:'scatter',coordinateSystem:'geo',geoIndex:0,data:cityPts,z:10,
+      symbolSize:d=>Math.max(6,Math.min(24,Math.sqrt(d[2]||1)*2.4)),
+      label:{show:false},emphasis:{label:{show:true,formatter:p=>p.data.name,fontSize:10,position:'right'}}}]
+  },true);
+  c.on('click',p=>{
+    if(p.seriesType==='scatter'){ const nm=p.data.name; const info=CITY_ALL[nm];
+      if(info&&info.prov){ state.prov=info.prov; state.city=nm; renderFilters(); renderAll(); } return; }
+    if(p.componentType==='geo'&&p.name){ state.prov=p.name; state.city=''; renderFilters(); renderAll(); }
+  });
+  const hint=document.createElement('div'); hint.className='hint';
+  hint.textContent='省份底色深浅=销售额；城市圆点颜色=同比（绿增红降、橙为新增）；点击省份或城市可联动筛选。';
+  el.appendChild(hint);
+}
+
+/* ============ 客户排名表 ============ */
+let expandedCust=null;
+function renderCustTable(el,agg,aggPrev){
+  const list=[...agg.cust.entries()].map(([ci,amt])=>({ci,name:RAW.custs[ci],amt,prev:aggPrev.cust.get(ci)||0}));
+  list.forEach(x=>{
+    const g=agg.custGeo.get(x.ci)||{prov:'—',city:'—'};
+    const reg=regionOf(g.prov,g.city,x.name);
+    x.rate=pct(x.amt,x.prev); x.prov=g.prov; x.city=g.city; x.reg=reg;
+    x.owner=ownerOf(reg); x.cityTgt=cityTarget(g.city);
+  });
+  list.sort((a,b)=>b.amt-a.amt);
+  const rows=list.map((x,idx)=>{
+    const main=`<tr>
+      <td>${idx+1}</td><td>${esc(x.name)}</td><td style="text-align:left">${esc(x.prov||'—')}</td>
+      <td style="text-align:left">${esc(x.city||'—')}</td><td>${esc(x.owner)}</td>
+      <td>${fmtW(x.amt)}</td><td class="${cls(x.amt-x.prev)}">${fmtW(x.amt-x.prev)}</td>
+      <td class="${cls(x.amt-x.prev)}">${pctTxt(x.rate)}</td>
+      <td>${x.cityTgt?fmtW(x.cityTgt*10000):'<span class="muted">—</span>'}</td>
+      <td>${x.cityTgt?(x.amt/10000/x.cityTgt*100).toFixed(1)+'%':'<span class="muted">—</span>'}</td>
+      <td><button class="mini" onclick="toggleCust('${x.ci}')">${expandedCust===x.ci?'收起':'展开'}</button></td></tr>`;
+    if(expandedCust!==x.ci) return main;
+    return main+`<tr><td colspan="11" class="detail-panel" id="custDetail"></td></tr>`;
+  }).join('');
+  el.innerHTML=`<div class="tb-wrap"><table class="grid">
+    <thead><tr><th>#</th><th>客户</th><th>省份</th><th>城市</th><th>业务员</th><th>本年(万)</th><th>同比增量(万)</th><th>同比率</th><th>城市目标(万)</th><th>完成率</th><th></th></tr></thead>
+    <tbody>${rows||'<tr><td colspan="11" class="empty">暂无客户</td></tr>'}</tbody></table></div>
+    <div class="hint">仅显示有销量的客户；展开可见月度趋势、品类结构与 TOP10 型号。</div>`;
+  if(expandedCust!==null) setTimeout(()=>renderCustDetail(list.find(x=>x.ci===expandedCust)),0);
+}
+function rowRegionOfCustomer(ci,name){
+  const rows=[]; let prov='',city='';
+  for(const i of rowsCur()){ if(RAW.rows[i][CU]===ci){ const e=eff.get(i); prov=e[0]; city=e[1]; break; } }
+  const reg=regionOf(prov,city,name);
+  return {prov,city,reg,owner:ownerOf(reg),cityTgt:cityTarget(city)};
+}
+function toggleCust(ci){
+  expandedCust = expandedCust===ci?null:ci;
+  renderAll();
+}
+function renderCustDetail(item){
+  const el=document.getElementById('custDetail'); if(!el||!item) return;
+  const ci=item.ci;
+  const monthsC=new Array(13).fill(0), monthsP=new Array(13).fill(0);
+  const catsC=new Map(), trans=new Map();
+  for(const i of rowsCur()){ const r=RAW.rows[i]; if(r[CU]===ci){ monthsC[r[M]]+=r[A]; catsC.set(r[CA],(catsC.get(r[CA])||0)+r[A]); } }
+  for(const i of rowsPrev()){ const r=RAW.rows[i]; if(r[CU]===ci){ monthsP[r[M]]+=r[A]; } }
+  const models=new Map();
+  for(const i of rowsCur()){ const r=RAW.rows[i]; if(r[CU]===ci){ models.set(r[MO],(models.get(r[MO])||0)+r[A]); } }
+  const top10=[...models.entries()].sort((a,b)=>b[1]-a[1]).slice(0,10);
+
+  el.innerHTML=`<div style="display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:14px">
+    <div><div class="sec-title">月度同比</div><div id="custMonthChart" style="height:180px"></div></div>
+    <div><div class="sec-title">品类结构</div>
+      <table class="grid"><thead><tr><th>品类</th><th>金额(万)</th></tr></thead><tbody>
+      ${[...catsC.entries()].sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<tr><td>${esc(RAW.cats[c].name)}</td><td>${fmtW(v)}</td></tr>`).join('')||'<tr><td colspan="2" class="empty">无</td></tr>'}
+      </tbody></table></div>
+    <div><div class="sec-title">TOP10 型号</div>
+      <table class="grid"><thead><tr><th>型号</th><th>金额(万)</th><th>数量</th></tr></thead><tbody>
+      ${top10.map(([mi,v])=>{const m=RAW.models[mi]||{}; let q=0; for(const i of rowsCur()){const r=RAW.rows[i]; if(r[CU]===ci&&r[MO]===mi) q+=r[Q];}
+        return `<tr><td>${esc(m.name||'')}</td><td>${fmtW(v)}</td><td>${q}</td></tr>`;}).join('')||'<tr><td colspan="3" class="empty">无</td></tr>'}
+      </tbody></table></div></div>`;
+
+  const div=el.querySelector('#custMonthChart'); const c=chartOf(div);
+  c.setOption({
+    grid:{left:44,right:10,top:12,bottom:22},
+    tooltip:{trigger:'axis'},
+    legend:{show:true,right:0,top:0,textStyle:{fontSize:10}},
+    xAxis:{type:'category',data:Array.from({length:12},(_,i)=>(i+1)+'月'),axisLabel:{fontSize:10}},
+    yAxis:{type:'value',splitLine:{lineStyle:{color:'#eef2f7'}},axisLabel:{fontSize:10,formatter:v=>v/10000}},
+    series:[{name:state.year+'',type:'line',data:monthsC.slice(1),smooth:true,lineStyle:{color:'#2563a8'},itemStyle:{color:'#2563a8'}},
+            {name:(state.year-1)+'',type:'line',data:monthsP.slice(1),smooth:true,lineStyle:{color:'#c7d2e2'},itemStyle:{color:'#c7d2e2'}}]
+  },true);
+}
+
+/* ============ 业务员 ============ */
+function renderSales(el,agg,aggPrev){
+  const list=[...agg.sales.entries()].sort((a,b)=>b[1]-a[1]);
+  const prevMap=aggPrev.sales;
+  const div=createChart(el,'chart'); const c=chartOf(div);
+  c.setOption({
+    grid:{left:70,right:40,top:20,bottom:24},
+    tooltip:{trigger:'axis',formatter:p=>{const nm=p[0].name; const cur=agg.sales.get(nm)||0, prev=prevMap.get(nm)||0;
+      return `<b>${nm}</b><br/>本年 ${(cur/10000).toFixed(1)} 万<br/>上年 ${(prev/10000).toFixed(1)} 万<br/>目标 ${salesTarget(nm)} 万<br/>完成率 ${salesTarget(nm)?(cur/10000/salesTarget(nm)*100).toFixed(1)+'%':'—'}`;}},
+    xAxis:{type:'value',splitLine:{lineStyle:{color:'#eef2f7'}},axisLabel:{fontSize:11,formatter:v=>v/10000+'万'}},
+    yAxis:{type:'category',data:list.map(x=>x[0]).reverse(),axisLabel:{fontSize:11}},
+    series:[{type:'bar',barMaxWidth:18,data:list.map(([n,v])=>({value:v,itemStyle:{color:'#2563a8'}})).reverse(),
+      label:{show:true,position:'right',fontSize:10,formatter:p=>((agg.sales.get(p.name)||0)/10000).toFixed(1)}}]
+  },true);
+  c.on('click',p=>{ if(p.name){ state.sales=p.name; renderFilters(); renderAll(); } });
+  const hint=document.createElement('div'); hint.className='hint';
+  hint.textContent='业务员归属来自「区域挂靠设置」；共管区域按第一负责人计。点击柱子可筛选该业务员。';
+  el.appendChild(hint);
+}
+
+/* ============ 月度分析表 ============ */
+function renderMonthTable(el,agg,aggPrev){
+  let rows='';
+  for(let m=1;m<=12;m++){
+    const cur=agg.month[m], prev=aggPrev.month[m];
+    const rate=pct(cur,prev);
+    rows+=`<tr><td>${m} 月</td><td>${fmtW(cur)}</td><td>${fmtW(prev)}</td>
+      <td class="${cls(cur-prev)}">${fmtW(cur-prev)}</td><td class="${cls(cur-prev)}">${pctTxt(rate)}</td></tr>`;
+  }
+  const fmt=f=>fmtW(f);
+  el.innerHTML=`<div class="tb-wrap"><table class="grid">
+    <thead><tr><th>月份</th><th>本年(万)</th><th>上年(万)</th><th>同比增量(万)</th><th>同比率</th></tr></thead>
+    <tbody>${rows}
+      <tr><td><b>合计</b></td><td><b>${fmtW(agg.amt)}</b></td><td><b>${fmtW(aggPrev.amt)}</b></td>
+      <td class="${cls(agg.amt-aggPrev.amt)}"><b>${fmtW(agg.amt-aggPrev.amt)}</b></td>
+      <td class="${cls(agg.amt-aggPrev.amt)}">${pctTxt(pct(agg.amt,aggPrev.amt))}</td></tr>
+    </tbody></table></div>`;
+}
+
+/* ============ 型号表 ============ */
+let modelQuery='';
+function renderModelTable(el,agg,aggPrev){
+  const list=[];
+  for(const [mi,amt] of agg.model){
+    const m=RAW.models[mi]||{};
+    if(modelQuery){ const k=modelQuery.toUpperCase();
+      const hay=(m.name||'').toUpperCase()+' '+(RAW.series[m.ser]||'').toUpperCase();
+      if(!hay.includes(k)) continue; }
+    const prev=aggPrev.model.get(mi)||0;
+    const qty=agg.qty.get(mi)||0, qtyPrev=aggPrev.qty.get(mi)||0;
+    list.push({name:m.name,cat:RAW.cats[m.cat]?RAW.cats[m.cat].name:'',series:RAW.series[m.ser]||'',qty,qtyPrev,amt,prev,off:m.off,isNew:!prev&&amt});
+  }
+  list.sort((a,b)=>b.amt-a.amt);
+  const total=list.reduce((s,x)=>s+x.amt,0), totalPrev=list.reduce((s,x)=>s+x.prev,0);
+  el.innerHTML=`<div class="row-inline" style="margin-bottom:8px">
+      <input id="modelQ" placeholder="输入型号/系列关键词筛选" value="${esc(modelQuery)}" style="height:30px;border:1px solid var(--line);border-radius:7px;padding:0 8px;min-width:260px;font-size:12px" oninput="onModelQuery(this.value)">
+      <span class="hint" style="margin:0">共 ${list.length} 个型号 · 金额合计 ${fmtW(total)} 万元</span></div>
+    <div class="tb-wrap"><table class="grid">
+      <thead><tr><th>型号</th><th>品类</th><th>系列</th><th>本年数量</th><th>本年金额(万)</th><th>上年数量</th><th>上年金额(万)</th><th>同比增量(万)</th><th>同比率</th><th>标记</th></tr></thead>
+      <tbody>${list.slice(0,800).map(x=>`<tr>
+        <td>${esc(x.name)}</td><td style="text-align:left">${esc(x.cat)}</td><td style="text-align:left">${esc(x.series)}</td>
+        <td>${x.qty}</td><td>${fmtW(x.amt)}</td><td>${x.qtyPrev}</td><td>${fmtW(x.prev)}</td>
+        <td class="${cls(x.amt-x.prev)}">${fmtW(x.amt-x.prev)}</td><td class="${cls(x.amt-x.prev)}">${pctTxt(pct(x.amt,x.prev))}</td>
+        <td>${x.off?'<span class="pill off">已下架</span>':(x.isNew?'<span class="pill new">新增</span>':'')}</td></tr>`).join('')
+        ||'<tr><td colspan="10" class="empty">无匹配型号</td></tr>'}
+        <tr><td><b>合计</b></td><td></td><td></td><td></td><td><b>${fmtW(total)}</b></td><td></td><td><b>${fmtW(totalPrev)}</b></td><td></td><td></td><td></td></tr>
+      </tbody></table></div>`;
+}
+let modelTimer=null;
+function onModelQuery(v){ modelQuery=v; clearTimeout(modelTimer); modelTimer=setTimeout(()=>{ const bd=bodyOf('modelTable'); if(bd) renderModelTable(bd,window.__A.agg,window.__A.aggPrev);
+    const inp=bd&&bd.querySelector('#modelQ'); if(inp){ inp.focus(); inp.setSelectionRange(v.length,v.length);} },260); }
+
+/* ============ 三大板块 ============ */
+function renderBlock(el,block,agg,aggPrev){
+  if(!agg){ agg=window.__A.agg; aggPrev=window.__A.aggPrev; }
+  const cats=RAW.cats.map((c,i)=>({i,...c})).filter(c=>c.block===block&&((agg.cat.get(c.i)||0)||(aggPrev.cat.get(c.i)||0)));
+  if(!cats.length){ el.innerHTML='<div class="empty">本期无该板块数据</div>'; return; }
+  const catRows=cats.map(c=>{ const cur=agg.cat.get(c.i)||0, prev=aggPrev.cat.get(c.i)||0;
+    return `<tr><td>${esc(c.name)}</td><td>${fmtW(cur)}</td><td>${pctTxt(pct(cur,prev))}</td></tr>`;}).join('');
+
+  const custMap=new Map();
+  for(const i of rowsCur()){ const r=RAW.rows[i]; if(RAW.cats[r[CA]].block===block) custMap.set(r[CU],(custMap.get(r[CU])||0)+r[A]); }
+  const custRows=[...custMap.entries()].sort((a,b)=>b[1]-a[1]).slice(0,8)
+    .map(([ci,v])=>`<tr><td>${esc(RAW.custs[ci])}</td><td>${fmtW(v)}</td></tr>`).join('');
+
+  let monthRow='';
+  for(let m=1;m<=12;m++){
+    let v=0; for(const i of rowsCur()){ const r=RAW.rows[i]; if(r[M]===m&&RAW.cats[r[CA]].block===block) v+=r[A]; }
+    if(v) monthRow+=`<tr><td>${m}月</td><td>${fmtW(v)}</td></tr>`;
+  }
+
+  el.innerHTML=`<div class="tabs">
+      <button class="btn active" onclick="blockTab(this,'${block}','sub')">子类</button>
+      <button class="btn" onclick="blockTab(this,'${block}','month')">月度</button>
+      <button class="btn" onclick="blockTab(this,'${block}','cust')">客户</button>
+    </div>
+    <div data-tab="${block}-sub"><table class="grid"><thead><tr><th>子类</th><th>本年(万)</th><th>同比</th></tr></thead><tbody>${catRows}</tbody></table></div>
+    <div data-tab="${block}-month" class="hidden"><table class="grid"><thead><tr><th>月份</th><th>金额(万)</th></tr></thead><tbody>${monthRow||'<tr><td colspan="2" class="empty">无</td></tr>'}</tbody></table></div>
+    <div data-tab="${block}-cust" class="hidden"><table class="grid"><thead><tr><th>客户</th><th>金额(万)</th></tr></thead><tbody>${custRows||'<tr><td colspan="2" class="empty">无</td></tr>'}</tbody></table></div>`;
+}
+function blockTab(btn,block,tab){
+  const card=btn.closest('.card-bd');
+  card.querySelectorAll('.tabs .btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  card.querySelectorAll('[data-tab]').forEach(d=>d.classList.toggle('hidden',d.dataset.tab!==block+'-'+tab));
+}
+
+/* ============ 目标设置 ============ */
+function renderTarget(el){
+  const regions=regionsList();
+  const sales=salesList();
+  const cityList=[...new Set([...scopeCities(),...Object.keys(cfg.targets.city||{})])]
+    .filter(c=>c&&c.indexOf('-未填城市')<0).sort();
+  el.innerHTML=`
+    <div class="sec-title">公司总目标（万元）</div>
+    <input class="txt" style="width:160px;height:28px;border:1px solid var(--line);border-radius:6px;padding:0 8px;text-align:right"
+      value="${cfg.targets.company||0}" onchange="setCompanyTarget(this.value)">
+    <div class="sec-title">区域目标（万元）</div>
+    <div class="tb-wrap short"><table class="grid form-tb">
+      <thead><tr><th>区域</th><th>负责人</th><th>目标(万)</th><th>完成率</th></tr></thead><tbody>
+      ${regions.map(r=>{
+        const amt=[...window.__A.agg.sales.entries()].filter(([n])=>(r.owners||[]).includes(n)).reduce((s,x)=>s+x[1],0);
+        const t=regionTarget(r.id);
+        return `<tr><td>${esc(r.name)}</td><td>${esc((r.owners||[]).join('/')||'—')}</td>
+          <td><input value="${t||0}" onchange="setRegionTarget('${r.id}',this.value)"></td>
+          <td>${t?(amt/10000/t*100).toFixed(1)+'%':'<span class="muted">—</span>'}</td></tr>`;}).join('')}
+      </tbody></table></div>
+    <div class="sec-title">业务员目标（万元）</div>
+    <div class="tb-wrap short"><table class="grid form-tb">
+      <thead><tr><th>业务员</th><th>目标(万)</th><th>本年(万)</th><th>完成率</th></tr></thead><tbody>
+      ${sales.map(s=>{ const t=salesTarget(s); const amt=window.__A.agg.sales.get(s)||0;
+        return `<tr><td>${esc(s)}</td>
+          <td><input value="${(cfg.targets.sales||{})[s]!==undefined?cfg.targets.sales[s]:''}" placeholder="${t}" onchange="setSalesTarget('${esc(s)}',this.value)"></td>
+          <td>${fmtW(amt)}</td><td>${t?(amt/10000/t*100).toFixed(1)+'%':'<span class="muted">—</span>'}</td></tr>`;}).join('')}
+      </tbody></table></div>
+    <div class="sec-title">城市目标（万元）
+      <button class="btn" style="margin-left:8px" onclick="fillCityTargets()">按上年占比填充</button></div>
+    <div class="tb-wrap"><table class="grid form-tb">
+      <thead><tr><th>城市</th><th>目标(万)</th><th>本年(万)</th><th>完成率</th></tr></thead><tbody>
+      ${cityList.map(c=>{ const t=cityTarget(c); const amt=window.__A.agg.city.get(c)||0;
+        return `<tr><td>${esc(c)}</td><td><input value="${t||0}" onchange="setCityTarget('${esc(c)}',this.value)"></td>
+          <td>${fmtW(amt)}</td><td>${t?(amt/10000/t*100).toFixed(1)+'%':'<span class="muted">未设</span>'}</td></tr>`;}).join('')}
+      </tbody></table></div>
+    <div class="hint">修改后自动保存到本机浏览器；城市目标合计与区域目标不一致时会提示差额。</div>`;
+  const sumCity=Object.values(cfg.targets.city||{}).reduce((a,b)=>a+ +b,0);
+  const sumRegion=Object.values(cfg.targets.region||{}).reduce((a,b)=>a+ +b,0);
+  if(sumCity&&sumRegion&&Math.abs(sumCity-sumRegion)>0.01){
+    el.querySelector('.hint').innerHTML+=`<br><span class="warn">提示：城市目标合计 ${sumCity} 万，区域目标合计 ${sumRegion} 万，相差 ${(sumCity-sumRegion).toFixed(1)} 万。</span>`;
+  }
+}
+function setCompanyTarget(v){ cfg.targets.company=+v||0; markDirty(); saveCfg(); renderAll(); }
+function setRegionTarget(id,v){ cfg.targets.region=cfg.targets.region||{}; cfg.targets.region[id]=+v||0; markDirty(); saveCfg(); renderAll(); }
+function setSalesTarget(name,v){
+  cfg.targets.sales=cfg.targets.sales||{};
+  if(v==='') delete cfg.targets.sales[name]; else cfg.targets.sales[name]=+v||0;
+  markDirty(); saveCfg(); renderAll();
+}
+function setCityTarget(c,v){ cfg.targets.city=cfg.targets.city||{}; cfg.targets.city[c]=+v||0; markDirty(); saveCfg(); renderAll(); }
+function fillCityTargets(){
+  const region=state.region||''; const base=+prompt('按上年各城市销售额占比，把多少万元分摊到当前城市？',String(cfg.targets.company||0));
+  if(!base) return;
+  const prevMap=new Map();
+  for(const i of rowsPrev()){ const e=eff.get(i); prevMap.set(e[1],(prevMap.get(e[1])||0)+RAW.rows[i][A]); }
+  const cities=[...new Set([...scopeCities(),...prevMap.keys()])].filter(c=>c.indexOf('-未填城市')<0);
+  const total=[...prevMap.entries()].filter(([c])=>cities.includes(c)).reduce((s,x)=>s+x[1],0);
+  cfg.targets.city=cfg.targets.city||{};
+  cities.forEach(c=>{ cfg.targets.city[c]=+(base*((prevMap.get(c)||0)/total)).toFixed(1); });
+  markDirty(); saveCfg(); renderAll(); toast('已按上年占比填充城市目标');
+}
+
+/* ============ 区域挂靠设置 ============ */
+function renderRegion(el){
+  const provs=[...new Set(RAW.rows.map((r,i)=>eff.get(i)[0]))].sort();
+  const cities=[...new Set(RAW.rows.map((r,i)=>eff.get(i)[1]))].sort();
+  const custs=[...new Set(RAW.rows.map(r=>RAW.custs[r[CU]]))].sort();
+  const opts=(sel)=>regionsList().map(r=>`<option value="${r.id}" ${sel===r.id?'selected':''}>${esc(r.name)}</option>`).join('');
+  el.innerHTML=`
+    <div class="sec-title">区域列表 <button class="btn" onclick="addRegion()">新增区域</button></div>
+    <div class="tb-wrap short"><table class="grid form-tb">
+      <thead><tr><th>区域</th><th>负责人（逗号分隔）</th><th>颜色</th><th></th></tr></thead><tbody>
+      ${regionsList().map(r=>`<tr>
+        <td><input class="txt" value="${esc(r.name)}" onchange="setRegionName('${r.id}',this.value)"></td>
+        <td><input class="txt" value="${esc((r.owners||[]).join(','))}" onchange="setRegionOwners('${r.id}',this.value)"></td>
+        <td><input type="color" value="${r.color||'#2563a8'}" onchange="setRegionColor('${r.id}',this.value)" style="width:40px;height:26px;border:0;padding:0"></td>
+        <td>${r.id==='r_na'?'':'<button class="mini" onclick="delRegion(\'' + r.id + '\')">删除</button>'}</td></tr>`).join('')}
+      </tbody></table></div>
+    <div class="sec-title">省份挂靠（默认归属）</div>
+    <div class="tb-wrap short"><table class="grid form-tb">
+      <thead><tr><th>省份</th><th>归属区域</th></tr></thead><tbody>
+      ${provs.map(p=>`<tr><td>${esc(p)}</td><td><select onchange="setProvinceRegion('${esc(p)}',this.value)">
+        <option value="">跟随默认（未分配）</option>${opts(provRegionMap.get(p)||'')}</select></td></tr>`).join('')}
+      </tbody></table></div>
+    <div class="sec-title">城市覆盖（优先于省份）</div>
+    <div class="tb-wrap short"><table class="grid form-tb">
+      <thead><tr><th>城市</th><th>省份</th><th>挂靠区域</th></tr></thead><tbody>
+      ${cities.map(c=>`<tr><td>${esc(c)}</td><td style="text-align:left">${esc((CITY_ALL[c]||{}).prov||'')}</td>
+        <td><select onchange="setCityRegion('${esc(c)}',this.value)"><option value="">跟随省份</option>${opts(cityRegionMap.get(c)||'')}</select></td></tr>`).join('')}
+      </tbody></table></div>
+    <div class="sec-title">客户指定（优先于城市）</div>
+    <div class="tb-wrap short"><table class="grid form-tb">
+      <thead><tr><th>客户</th><th>挂靠区域</th></tr></thead><tbody>
+      ${custs.map(c=>`<tr><td>${esc(c)}</td><td><select onchange="setCustomerRegion('${esc(c)}',this.value)">
+        <option value="">跟随城市/省份</option>${opts(custRegionMap.get(c)||'')}</select></td></tr>`).join('')}
+      </tbody></table></div>
+    <div class="hint">优先级：客户指定 &gt; 城市覆盖 &gt; 省份挂靠 &gt; 未分配。修改后立即重算，需点「保存」写入本机。</div>
+    <div class="row-inline" style="margin-top:8px">
+      <button class="btn primary" onclick="saveCfg();toast('区域挂靠已保存')">保存</button>
+      <button class="btn" onclick="saveCfg();renderFilters();renderAll()">应用并刷新</button>
+    </div>`;
+}
+function addRegion(){
+  const name=prompt('新区域名称（如：华南区）'); if(!name) return;
+  const id='r_'+Date.now().toString(36);
+  cfg.regions.push({id,name,owners:[],color:PALETTE[cfg.regions.length%PALETTE.length]});
+  rebuildLookups(); markDirty(); renderAll();
+}
+function delRegion(id){
+  if(id==='r_na') return;
+  if(!confirm('删除该区域？其下省份/城市/客户将回落为未分配。')) return;
+  cfg.regions=cfg.regions.filter(r=>r.id!==id);
+  Object.keys(cfg.provinceMap||{}).forEach(k=>{ if(cfg.provinceMap[k]===id) delete cfg.provinceMap[k]; });
+  Object.keys(cfg.cityMap||{}).forEach(k=>{ if(cfg.cityMap[k]===id) delete cfg.cityMap[k]; });
+  Object.keys(cfg.customerMap||{}).forEach(k=>{ if(cfg.customerMap[k]===id) delete cfg.customerMap[k]; });
+  delete (cfg.targets.region||{})[id];
+  rebuildLookups(); buildEffective(); markDirty(); renderAll();
+}
+function setRegionName(id,v){ const r=regionByName.get(id); if(r) r.name=v; rebuildLookups(); markDirty(); }
+function setRegionOwners(id,v){ const r=regionByName.get(id); if(r){ r.owners=v.split(/[,，/、]/).map(x=>x.trim()).filter(Boolean); } rebuildLookups(); markDirty(); }
+function setRegionColor(id,v){ const r=regionByName.get(id); if(r) r.color=v; markDirty(); }
+function setProvinceRegion(p,v){ cfg.provinceMap=cfg.provinceMap||{}; if(v) cfg.provinceMap[p]=v; else delete cfg.provinceMap[p]; rebuildLookups(); markDirty(); renderAll(); }
+function setCityRegion(c,v){ cfg.cityMap=cfg.cityMap||{}; if(v) cfg.cityMap[c]=v; else delete cfg.cityMap[c]; rebuildLookups(); markDirty(); renderAll(); }
+function setCustomerRegion(c,v){ cfg.customerMap=cfg.customerMap||{}; if(v) cfg.customerMap[c]=v; else delete cfg.customerMap[c]; rebuildLookups(); markDirty(); renderAll(); }
+
+/* ============ 数据体检 ============ */
+function renderHealth(el){
+  const iss=RAW.issues||{};
+  const fixes=cfg.fixes||{};
+  const unknown=(iss.unknownGeo||[]);
+  el.innerHTML=`
+    <div class="row-inline" style="gap:24px;margin-bottom:8px">
+      <span>明细行 <b>${RAW.meta.rows}</b></span>
+      <span>客户 <b>${RAW.custs.length}</b></span>
+      <span>型号 <b>${RAW.models.length}</b></span>
+      <span>城市 <b>${RAW.cities.length}</b></span>
+      <span>剔除客户 <b>${(iss.excluded_hit?Object.keys(iss.excluded_hit).length:0)}</b></span>
+      <span class="${iss.unknownGeo&&iss.unknownGeo.length?'warn':''}">未识别地区 <b>${unknown.length}</b></span>
+      <span class="${iss.unmatchedModels&&iss.unmatchedModels.length?'warn':''}">未匹配型号 <b>${(iss.unmatchedModels||[]).length}</b></span>
+      <span>重复剔除 <b>${(iss.dup_full||0)+(iss.dup_key||0)}</b></span>
+    </div>
+
+    <div class="sec-title">未识别地区（可手工指定，保存后重算）</div>
+    ${unknown.length?`<div class="tb-wrap short"><table class="grid form-tb">
+      <thead><tr><th>原始写法</th><th>行数</th><th>金额(万)</th><th>省份</th><th>城市</th></tr></thead><tbody>
+      ${unknown.map(u=>{ const f=fixes[u.key]||{};
+        return `<tr><td>${esc(u.key)}</td><td>${u.rows}</td><td>${fmtW(u.amount)}</td>
+        <td><select onchange="setFix('${esc(u.key)}','prov',this.value)">
+          <option value="">选择省份</option>${RAW.provs.map(p=>`<option value="${esc(p.name)}" ${f.prov===p.name?'selected':''}>${esc(p.name)}</option>`).join('')}
+        </select></td>
+        <td><select onchange="setFix('${esc(u.key)}','city',this.value)">
+          <option value="">选择城市</option>${(RAW.allCities||[]).filter(c=>!f.prov||c.prov===f.prov).map(c=>`<option value="${esc(c.name)}" ${f.city===c.name?'selected':''}>${esc(c.name)}</option>`).join('')}
+        </select></td></tr>`;}).join('')}
+      </tbody></table></div>`:'<div class="empty" style="padding:8px">全部地区识别正常</div>'}
+
+    <div class="sec-title">价格表未匹配型号（前 30）</div>
+    ${(iss.unmatchedModels||[]).length?`<div class="tb-wrap short"><table class="grid">
+      <thead><tr><th>型号</th><th>行数</th><th>金额(万)</th></tr></thead>
+      <tbody>${iss.unmatchedModels.slice(0,30).map(u=>`<tr><td>${esc(u.name)}</td><td>${u.rows}</td><td>${fmtW(u.amount)}</td></tr>`).join('')}</tbody></table></div>`
+      :'<div class="empty" style="padding:8px">无（或未提供价格总表）</div>'}
+
+    <div class="sec-title">剔除客户影响 / 清洗口径</div>
+    <div class="row-inline" style="font-size:12px;color:var(--sub)">
+      ${(iss.excluded_hit?Object.entries(iss.excluded_hit).map(([k,v])=>`${esc(k)}：${v.rows} 行 / ${fmtW(v.amount)} 万`).join('；'):'无剔除记录')}
+    </div>
+    <div class="row-inline" style="font-size:12px;color:var(--sub);margin-top:4px">
+      全列重复 ${iss.dup_full||0} 行 · 单据重复 ${iss.dup_key||0} 行 · 跨文件单据重叠 ${iss.bill_overlap||0} · 日期异常 ${iss.bad_date||0}
+    </div>
+    ${(iss.geoFixes||[]).length?`<div class="sec-title">地区自动修正记录</div>
+      <div class="tb-wrap short"><table class="grid"><thead><tr><th>修正</th><th>次数</th></tr></thead>
+      <tbody>${iss.geoFixes.slice(0,20).map(f=>`<tr><td style="text-align:left">${esc(f.note)}</td><td>${f.count}</td></tr>`).join('')}</tbody></table></div>`:''}
+    <div class="hint">数据体检基于全部数据计算，不随筛选变化。勾稽口径：型号表金额合计 = 客户金额合计 = KPI 销售额。</div>`;
+}
+function setFix(key,field,v){
+  cfg.fixes=cfg.fixes||{};
+  cfg.fixes[key]=cfg.fixes[key]||{};
+  cfg.fixes[key][field]=v;
+  if(v&&field==='prov'&&!cfg.fixes[key].city) cfg.fixes[key].city=v;
+  buildEffective(); markDirty(); saveCfg(); renderFilters(); renderAll();
+}
+
+/* ============ 通用 UI ============ */
+function showModal(title,html){
+  closeModal();
+  const mask=document.createElement('div'); mask.className='modal-mask'; mask.id='mask';
+  mask.innerHTML=`<div class="modal"><button class="btn close" onclick="closeModal()">关闭</button><h3>${esc(title)}</h3>${html}</div>`;
+  mask.addEventListener('click',e=>{ if(e.target===mask) closeModal(); });
+  document.body.appendChild(mask);
+  charts.forEach(ch=>{ if(!ch.isDisposed()) ch.resize(); });
+}
+function closeModal(){ const m=document.getElementById('mask'); if(m) m.remove(); }
+let toastTimer=null;
+function toast(msg){
+  let el=document.getElementById('toast');
+  if(!el){ el=document.createElement('div'); el.id='toast'; el.style.cssText='position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#1f2937;color:#fff;padding:8px 16px;border-radius:20px;font-size:12px;z-index:99;opacity:0;transition:.2s'; document.body.appendChild(el); }
+  el.textContent=msg; el.style.opacity='1';
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>{ el.style.opacity='0'; },1800);
+}
+function tryUnlock(){
+  const v=document.getElementById('gatePwd').value;
+  if(String(v)===String(cfg.password||'4030')){
+    document.getElementById('gate').classList.add('hidden');
+    document.getElementById('app').classList.remove('hidden');
+    boot();
+  } else {
+    document.getElementById('gateErr').textContent='密码错误，请重试';
+  }
+}
+document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!document.getElementById('gate').classList.contains('hidden')) tryUnlock(); });
+
+/* ============ 启动 ============ */
+let booted=false;
+function boot(){
+  if(booted) return; booted=true;
+  rebuildLookups();
+  document.getElementById('pageTitle').textContent=RAW.meta.title;
+  document.getElementById('gateTitle').textContent=RAW.meta.title;
+  renderFilters(); buildBoard(); renderAll();
+}
+// 若曾在本次会话解锁过（弱记忆），仍要求输入，避免误开
+</script>
+</body>
+</html>
